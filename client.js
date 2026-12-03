@@ -6,9 +6,13 @@
 // soft area fill toward the previous close, a faint baseline and a dot at the
 // latest price.
 //
-// Direction never rides on hue: the card draws in one orange accent, and up
-// versus down is carried by the signed percentage and by the area filling above
-// or below the previous close. Price and percentage share one type style.
+// Direction never rides on hue: up versus down is carried by the signed
+// percentage and by the area filling above or below the previous close, and the
+// price and the percentage share one type style.
+//
+// What the hue does carry is how far the day has run: up to +3 % the card wears
+// 青瓷 (celadon), and above it 霾蓝 (haze blue). Both skins have a light and a
+// dark depth, so the accent keeps its contrast on either sidebar.
 //
 // The card is driven by the conversation: the Host half watches the user's own
 // messages, so 「盯盘 …」 brings this card out and 「休市」 puts it away. When a
@@ -34,9 +38,24 @@ window.__ModuleLoader__.load({
     /** Poll cadence before the Host has answered, and after a failure. */
     var IDLE_DELAY = 3000;
 
-    // One accent for both directions, in two depths so it clears small-text
-    // contrast on either surface.
-    var ACCENT = { light: '#c2410c', dark: '#fb9a3c' };
+    /**
+     * The card wears one of two skins, chosen by how far the watched symbol has
+     * moved on the day: 青瓷 (celadon) up to +3 %, 霾蓝 (haze blue) once it is
+     * above. Each skin has a light and a dark depth, so the accent keeps its
+     * contrast on either sidebar and the card keeps a faint tint of its own.
+     */
+    var SKINS = {
+      celadon: {
+        light: { accent: '#2e7d68', surface: '#eef6f1', border: '#d6e7dc' },
+        dark: { accent: '#74c9ae', surface: '#172320', border: '#293a34' },
+      },
+      haze: {
+        light: { accent: '#3c6b8f', surface: '#edf3f9', border: '#d5e0ec' },
+        dark: { accent: '#93b9dc', surface: '#151c24', border: '#26313c' },
+      },
+    };
+    /** Above this daily change the card switches to 霾蓝. */
+    var HAZE_THRESHOLD_PCT = 3;
 
     var ZH = {
       'phase.pre': '未开盘',
@@ -71,7 +90,7 @@ window.__ModuleLoader__.load({
     };
 
     var CSS = [
-      '.dsw-sw{box-sizing:border-box;width:100%;padding:6px 7px 4px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;color:var(--dsw-alias-label-primary);transition:background-color .12s ease;overflow:hidden}',
+      '.dsw-sw{box-sizing:border-box;width:100%;padding:6px 7px 4px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;color:var(--dsw-alias-label-primary);transition:background-color .18s ease,border-color .18s ease;overflow:hidden}',
       '.dsw-sw-click{cursor:pointer}',
       '.dsw-sw-click:hover{background:var(--dsw-alias-interactive-bg-hover)}',
       '.dsw-sw-click:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}',
@@ -429,10 +448,13 @@ window.__ModuleLoader__.load({
       }, []);
 
       var mode = board !== null && typeof board.mode === 'string' ? board.mode : 'off';
-      var accent = dark ? ACCENT.dark : ACCENT.light;
       var items = board && Array.isArray(board.items) ? board.items : [];
       var candidates = board && Array.isArray(board.candidates) ? board.candidates : [];
       var item = items.length > 0 ? items[Math.min(cursor, items.length - 1)] : null;
+      var change = item === null ? 0 : Number(item.changePct);
+      var haze = Number.isFinite(change) && change > HAZE_THRESHOLD_PCT;
+      var skin = (haze ? SKINS.haze : SKINS.celadon)[dark ? 'dark' : 'light'];
+      var accent = skin.accent;
       var phase = board && typeof board.phase === 'string' ? board.phase : 'closed';
       var canSwitch = items.length > 1;
       var activate = canSwitch
@@ -492,6 +514,7 @@ window.__ModuleLoader__.load({
         };
         return h('div', {
           className: 'dsw-sw-handle' + (wide ? '' : ' dsw-sw-rail'),
+          style: { color: accent },
           title: t('handle.show') + (autoFolded ? ' · ' + t('phase.' + phase) : ''),
           role: 'button',
           tabIndex: 0,
@@ -548,7 +571,7 @@ window.__ModuleLoader__.load({
         ref: root,
         className: 'dsw-sw' + (wide ? '' : ' dsw-sw-rail') + (mode === 'off' ? '' : ' dsw-sw-click'),
         title: hidden ? undefined : parts.filter(function (part) { return typeof part === 'string' && part !== ''; }).join(' · '),
-        style: hidden ? { display: 'none' } : undefined,
+        style: hidden ? { display: 'none' } : { backgroundColor: skin.surface, borderColor: skin.border },
         role: mode === 'off' ? undefined : 'button',
         tabIndex: mode === 'off' ? undefined : 0,
         onClick: mode === 'off' ? undefined : handleClick,
