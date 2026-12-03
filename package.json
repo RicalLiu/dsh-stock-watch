@@ -1,0 +1,50 @@
+{
+  "name": "dsh-stock-watch",
+  "version": "1.0.0",
+  "description": "Intraday stock and convertible-bond card for the DeepSeek Harness Web GUI, driven by chat commands.",
+  "author": "RicalLiu",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RicalLiu/dsh-stock-watch.git"
+  },
+  "homepage": "https://github.com/RicalLiu/dsh-stock-watch#readme",
+  "bugs": {
+    "url": "https://github.com/RicalLiu/dsh-stock-watch/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "stock",
+    "intraday",
+    "a-share",
+    "convertible-bond",
+    "sidebar"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "docs"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar"]
+    }
+  }
+}

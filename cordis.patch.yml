@@ -1,0 +1,12 @@
+# dsh-stock-watch — 插件补丁层。
+# Host 半区监听对话指令(盯盘 / 休市)、解析名称并代取东方财富分时数据,
+# 提供 /api/stock-watch 与 /api/stock-watch/select 两条同源路由;
+# 浏览器半区在 sidebar.footer.action(左侧栏最底部、设置按钮上方)按状态渲染。
+- insert:
+    - id: stock-watch
+      name: dsh-stock-watch
+      config:
+        # 只在裸的「盯盘」(没带任何代码或名称)时使用的默认清单。
+        # 支持 "1.600519"(市场.代码)、"sh600519"、"600519"、"000001.SZ";只放个股,不放指数。
+        codes:
+          - "1.600519"
