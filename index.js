@@ -125,12 +125,36 @@ function sessionOf(clock) {
   return 'closed'
 }
 
+/** Weekday name to index, Sunday first (matches `Date#getDay`). */
+const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }
+
+/**
+ * Minutes until the session phase changes, so the page can stop guessing and
+ * refresh exactly when the card should appear or fold away.
+ * @param clock - Shanghai weekday and minutes since midnight.
+ * @returns a positive whole number of minutes.
+ */
+function minutesUntilBoundary(clock) {
+  const day = WEEKDAY_INDEX[clock.weekday] ?? 1
+  const minutes = clock.minutes
+  if (day === 0 || day === 6) {
+    // Weekend: wait for Monday's auction.
+    return (day === 6 ? 2 : 1) * 1440 + 555 - minutes
+  }
+  if (minutes < 555) return 555 - minutes
+  if (minutes < 585) return 585 - minutes
+  if (minutes <= 690) return 690 - minutes
+  if (minutes < 780) return 780 - minutes
+  if (minutes <= 900) return 900 - minutes
+  // After the close: tomorrow's auction, or Monday's after a Friday.
+  return (day === 5 ? 3 : 1) * 1440 + 555 - minutes
+}
+
 /**
  * What the user asked for, if anything.
  * @param text - one human message.
  * @returns 'close', 'open', or null when the message is unrelated.
- */
-function intentOf(text) {
+ */function intentOf(text) {
   if (CLOSE_TRIGGER.test(text)) return 'close'
   OPEN_TRIGGER.lastIndex = 0
   return OPEN_TRIGGER.test(text) ? 'open' : null
@@ -317,6 +341,7 @@ function dedupe(list) {
  */
 export function apply(ctx, config) {
   const configured = Array.isArray(config?.codes) ? config.codes : []
+  const autoHide = config?.autoHide !== false
   const fallbackCodes = configured.length > 0
     ? configured.map((code) => String(code))
     : DEFAULT_CODES
@@ -328,7 +353,7 @@ export function apply(ctx, config) {
   const pendingSearches = new Map()
 
   /** Card state: off, on with a symbol list, or on but asking which symbol. */
-  const state = { mode: 'off', symbols: [], base: [], candidates: [], query: '' }
+  const state = { mode: 'off', symbols: [], base: [], candidates: [], query: '', revision: 0 }
 
   async function quote(secid) {
     const hit = quotes.get(secid)
@@ -496,6 +521,7 @@ export function apply(ctx, config) {
       state.candidates = []
       state.base = []
       state.query = ''
+      state.revision += 1
       return
     }
     if (intent !== 'open') return
@@ -508,6 +534,7 @@ export function apply(ctx, config) {
       }
       state.mode = 'on'
       state.candidates = []
+      state.revision += 1
       return
     }
     const resolved = []
@@ -524,6 +551,7 @@ export function apply(ctx, config) {
       state.candidates = ambiguous.candidates
       state.query = ambiguous.request.value
       state.mode = 'choose'
+      state.revision += 1
       return
     }
     if (resolved.length === 0) {
@@ -531,6 +559,7 @@ export function apply(ctx, config) {
       state.candidates = []
       state.base = []
       state.mode = 'miss'
+      state.revision += 1
       return
     }
     state.symbols = dedupe(resolved)
@@ -538,6 +567,7 @@ export function apply(ctx, config) {
     state.base = []
     state.query = ''
     state.mode = 'on'
+    state.revision += 1
   }
 
   // Messages are handled one at a time, so two quick commands cannot interleave.
@@ -580,8 +610,21 @@ export function apply(ctx, config) {
         return
       }
       try {
-        const phase = sessionOf(shanghaiClock())
-        const head = { phase, intervalMs: INTERVALS[phase] ?? INTERVALS.open, updatedAt: Date.now() }
+        const clock = shanghaiClock()
+        const phase = sessionOf(clock)
+        const head = {
+          phase,
+          // Outside the continuous session the page folds the card away; the
+          // exact boundary turns into the next poll so nothing has to poll
+          // blindly through the night.
+          trading: autoHide ? phase === 'open' : true,
+          intervalMs: INTERVALS[phase] ?? INTERVALS.open,
+          recheckAt: Date.now() + Math.max(1, minutesUntilBoundary(clock)) * 60000,
+          updatedAt: Date.now(),
+          // Bumped by every accepted command, so the page can tell an explicit
+          // request (show me the card) from the clock folding it away.
+          revision: state.revision,
+        }
         if (state.mode === 'off') {
           sendJson(res, 200, { ...head, ok: true, mode: 'off', items: [], failures: [] })
           return
@@ -675,6 +718,7 @@ export function apply(ctx, config) {
       state.base = []
       state.query = ''
       state.mode = 'on'
+      state.revision += 1
       sendJson(res, 200, { ok: true, mode: 'on', symbol: chosen })
     },
   }), 'stock-watch: candidate route')

@@ -1,6 +1,6 @@
 {
   "name": "dsh-stock-watch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Intraday stock and convertible-bond card for the DeepSeek Harness Web GUI, driven by chat commands.",
   "author": "RicalLiu",
   "license": "MIT",

@@ -326,6 +326,9 @@ window.__ModuleLoader__.load({
       var [cursor, setCursor] = useState(0);
       var [picking, setPicking] = useState(false);
       var [collapsed, setCollapsed] = useState(false);
+      var [autoFolded, setAutoFolded] = useState(false);
+      var tradingRef = useRef(null);
+      var revisionRef = useRef(null);
 
       useEffect(function () {
         return function () {
@@ -368,9 +371,36 @@ window.__ModuleLoader__.load({
               // back open, even if it was double-clicked away before.
               if (body.mode === 'on' && modeRef.current !== 'on') setCollapsed(false);
               modeRef.current = typeof body.mode === 'string' ? body.mode : 'off';
+              // Fold away on the close, unfold on the open: only the boundary
+              // counts, so an unfolded card stays unfolded until the next one.
+              var trading = body.trading === true;
+              if (tradingRef.current === null) {
+                tradingRef.current = trading;
+                if (!trading) setAutoFolded(true);
+              } else if (trading !== tradingRef.current) {
+                tradingRef.current = trading;
+                setAutoFolded(!trading);
+              }
+              // An explicit command outranks the clock: if you ask for the card
+              // after the close, it opens and stays open until the next boundary.
+              var revision = Number(body.revision);
+              if (Number.isFinite(revision)) {
+                if (revisionRef.current === null) revisionRef.current = revision;
+                else if (revision !== revisionRef.current) {
+                  revisionRef.current = revision;
+                  setAutoFolded(false);
+                }
+              }
               setBoard(body);
               var next = Number(body.intervalMs);
               if (Number.isFinite(next) && next >= 1000) delay = next;
+              // Wake up exactly when the session phase flips, not up to five
+              // minutes later on the closed-hours cadence.
+              var recheck = Number(body.recheckAt);
+              if (Number.isFinite(recheck)) {
+                var untilBoundary = recheck - Date.now() + 1000;
+                if (untilBoundary > 0 && untilBoundary < delay) delay = untilBoundary;
+              }
             })
             .catch(function (error) {
               if (stopped || (error && error.name === 'AbortError')) return;
@@ -451,13 +481,18 @@ window.__ModuleLoader__.load({
       if (canSwitch) parts.push(t('hint.switch'));
       parts.push(t('hint.double'));
 
-      // Folded away by a double click: only a thin grip stays, and a double
-      // click on it brings the card back.
-      if (collapsed && mode !== 'off') {
-        var restore = function () { setCollapsed(false); };
+      // Folded away by a double click, or automatically outside the trading
+      // session: only a thin grip stays, and a double click on it brings the
+      // card back (until the next session boundary).
+      var folded = collapsed || (autoFolded && mode === 'on');
+      if (folded && mode !== 'off') {
+        var restore = function () {
+          setCollapsed(false);
+          setAutoFolded(false);
+        };
         return h('div', {
           className: 'dsw-sw-handle' + (wide ? '' : ' dsw-sw-rail'),
-          title: t('handle.show'),
+          title: t('handle.show') + (autoFolded ? ' · ' + t('phase.' + phase) : ''),
           role: 'button',
           tabIndex: 0,
           onDoubleClick: restore,

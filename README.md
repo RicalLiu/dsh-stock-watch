@@ -16,6 +16,7 @@ Built and verified against **DSH `0.2.2-rc.5`** (Desktop profile, Web GUI).
 - **Reads like a CPU meter** — one thin line that grows through the session, a soft area fill against the previous close, a faint dashed baseline and a dot at the latest price. No axes, no candles.
 - **Direction never rides on red/green** — the whole card draws in a single orange accent, in two depths chosen from the sidebar's own theme token. Up versus down is carried by the sign of the percentage and by which side of the baseline the area fills; the price sits top-left and the change top-right in exactly the same type style.
 - **Double-click to fold away** — the card collapses into a 12px grip, and double-clicking that grip brings it back. A single click cycles symbols when more than one is watched.
+- **Folds itself outside the session** — outside 09:30–11:30 and 13:00–15:00 on weekdays the card folds into the same grip and unfolds again at the next open. It only reacts to the boundary, so a card you unfolded after the close stays open until the next session starts. Set `autoHide: false` to keep it on screen around the clock.
 - **Same-origin only** — the page asks one local route; the Host half is the only part that talks to the provider, so there is no CORS, no key, and no request budget of the page's own.
 - **Refresh that knows the clock** — 15 s while the session is open, 60 s at lunch, 120 s before the open, 5 min after the close; polling pauses while the page is hidden.
 
@@ -67,13 +68,14 @@ Trigger words: `盯盘` / `盯一下` / `盯着` / `开始盯` / `帮我盯` / `
 
 ## ⚙️ Configuration
 
-Only the fallback list, used when a bare `盯盘` names nothing:
+Only the fallback list and the outside-hours behaviour:
 
 ```yaml
 - insert:
     - id: stock-watch
       name: dsh-stock-watch
       config:
+        autoHide: true          # fold away outside 09:30–11:30 / 13:00–15:00
         codes:
           - "1.600519"   # market.code: 1 = Shanghai, 0 = Shenzhen
 ```
